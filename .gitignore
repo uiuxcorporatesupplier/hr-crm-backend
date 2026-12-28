@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.log
+backups/
+service-account*.json
+*firebase-adminsdk*.json
+.firebase/
+*.tsbuildinfo

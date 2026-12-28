@@ -1,0 +1,42 @@
+{
+  "name": "company-management-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "tsx watch --env-file=.env src/server.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/server.js",
+    "typecheck": "tsc --noEmit",
+    "emulators": "firebase emulators:start --config ../firebase.json --project demo-company",
+    "test": "firebase emulators:exec --config ../firebase.json --project demo-company \"npm run test:run\"",
+    "test:run": "node --import tsx --test --test-concurrency=6 \"tests/*.test.ts\"",
+    "indexes": "tsx scripts/generate-indexes.ts",
+    "setup:owner": "tsx --env-file=.env scripts/setup-owner.ts",
+    "seed:dev": "tsx --env-file=.env scripts/seed-dev.ts",
+    "backup": "tsx --env-file=.env scripts/backup.ts",
+    "restore": "tsx --env-file=.env scripts/restore.ts"
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.4.3",
+    "@fastify/helmet": "^13.2.1",
+    "@fastify/multipart": "^10.1.10",
+    "@napi-rs/canvas": "^1.2.1",
+    "@upstash/redis": "^1.41.1",
+    "csv-parse": "^7.0.3",
+    "fastify": "^5.12.10",
+    "firebase-admin": "^14.7.0",
+    "pdf-parse": "^2.4.5",
+    "pdfjs-dist": "^6.5.438",
+    "tesseract.js": "^7.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "firebase-tools": "^16.0.1",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2"
+  }
+}
