@@ -44,6 +44,17 @@ test('departments: unique, renamable, protected while in use', async () => {
   assert.equal((await owner.call('DELETE', `/settings/departments/${id}`)).status, 200);
 });
 
+test('departments and designations: HR can add, only the owner renames or removes', async () => {
+  const hr = await makeUser(app, 'Hema', ['hr_admin']);
+  for (const list of ['departments', 'designations']) {
+    const added = await hr.call('POST', `/settings/${list}`, { name: 'Added by HR' });
+    assert.equal(added.status, 200, added.text);
+    assert.equal((await hr.call('PATCH', `/settings/${list}/${added.body.data.id}`, { name: 'Other' })).status, 403);
+    assert.equal((await hr.call('DELETE', `/settings/${list}/${added.body.data.id}`)).status, 403);
+    assert.equal((await manager.call('POST', `/settings/${list}`, { name: 'Not allowed' })).status, 403);
+  }
+});
+
 test('logo only accepts small raster images', async () => {
   assert.equal((await owner.call('PUT', '/settings/logo', { logo: 'data:image/svg+xml;base64,PHN2Zz4=' })).status, 400);
   assert.equal((await owner.call('PUT', '/settings/logo', { logo: 'https://evil.example/x.png' })).status, 400);

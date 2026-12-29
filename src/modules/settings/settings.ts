@@ -64,7 +64,8 @@ export async function settingsRoutes(app: FastifyInstance): Promise<void> {
       if (same.docs.some((d) => d.id !== exceptId && !d.data().archivedAt)) throw conflict(`${label} "${name.trim()}" already exists.`);
     };
     const nameBody = s.body({ name: s.text(80) }, ['name']);
-    app.post(`/${collection}`, { config: { perm: 'company.manage' }, schema: { body: nameBody, response: s.okId } }, async (req) => {
+    // HR adds these while adding an employee; renaming and removing stay with the owner.
+    app.post(`/${collection}`, { config: { perm: 'employees.manage' }, schema: { body: nameBody, response: s.okId } }, async (req) => {
       const name = (req.body as { name: string }).name.trim();
       await nameFree(name);
       const ref = col().doc();

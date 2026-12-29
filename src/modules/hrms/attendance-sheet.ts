@@ -182,10 +182,11 @@ export function pageRows(input:string, month?:string): RawRow[] {
 /** Secureye/ONtime monthly punch report: one employee block followed by 30
  * day cells, where a cell is either a status token or one/two clock tokens. */
 export function punchReportRows(input: string, month?: string): RawRow[] {
-  if (!month) throw badRequest('Choose the attendance month for numbered day columns.');
   const lines = input.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
   const starts = lines.map((line, i) => /^(\d+)\s+[A-Za-z]/.test(line) ? i : -1).filter(i => i >= 0);
+  // A scanned page has no employee lines here; it must reach OCR even without a month.
   if (!starts.length) return [];
+  if (!month) throw badRequest('Choose the attendance month for numbered day columns.');
   const rows: RawRow[] = [];
   const clock = /^\d{1,2}:\d{2}$/;
   const marker = /^(?:A|NA|WO-I|WO)$/i;
