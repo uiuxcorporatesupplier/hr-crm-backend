@@ -48,5 +48,5 @@ export const ACTIVITY_STATUS = ['pending', 'completed'] as const;
 
 export const COLLECTIONS = [
   'users', 'employees', 'employeeSalaries', 'departments', 'designations', 'attendance', 'leaves', 'leaveBalances',
-  'payroll', 'tasks', 'holidays', 'leads', 'contacts', 'customers', 'deals', 'activities', 'notifications', 'auditLogs', 'attendanceImports', 'settings', 'jobs', 'candidates', 'lifecycle', 'reviews', 'assets', 'expenses', 'announcements', 'products', 'quotations', 'invoices', 'payments', 'projects', 'tickets', 'contracts', 'targets',
+  'payroll', 'tasks', 'holidays', 'leads', 'contacts', 'customers', 'deals', 'activities', 'notifications', 'auditLogs', 'attendanceImports', 'settings', 'jobs', 'candidates', 'candidateDocuments', 'candidateDocumentParts', 'lifecycle', 'reviews', 'assets', 'expenses', 'announcements', 'products', 'quotations', 'invoices', 'payments', 'projects', 'tickets', 'contracts', 'targets',
 ] as const;

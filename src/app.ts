@@ -24,6 +24,7 @@ import { auditRoutes } from './modules/settings/audit.js';
 import { notificationRoutes } from './modules/settings/notifications.js';
 import { searchRoutes } from './modules/settings/search.js';
 import { settingsRoutes } from './modules/settings/settings.js';
+import { candidateDocumentRoutes } from './modules/operations/candidate-documents.js';
 import { operationRoutes } from './modules/operations/routes.js';
 import { userRoutes } from './modules/users/routes.js';
 
@@ -47,6 +48,7 @@ export async function buildApp(options: { logger?: boolean } = {}): Promise<Fast
     api.get('/health', { config: { public: true } }, async () => ({ success: true, data: { status: 'ok' } }));
     await api.register(authRoutes, { prefix: '/auth' });
     await api.register(operationRoutes, { prefix: '/operations' });
+    await api.register(candidateDocumentRoutes, { prefix: '/operations/candidates' });
     await api.register(userRoutes, { prefix: '/users' });
     await api.register(settingsRoutes, { prefix: '/settings' });
     await api.register(notificationRoutes, { prefix: '/notifications' });

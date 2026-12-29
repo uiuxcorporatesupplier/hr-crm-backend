@@ -124,6 +124,8 @@ export async function settingsRoutes(app: FastifyInstance): Promise<void> {
     async function* chunks() {
       yield `{"exportedAt":"${new Date().toISOString()}"`;
       for (const name of COLLECTIONS) {
+        // File contents would make this export huge. They are in the backup, and can be downloaded one by one.
+        if (name === 'candidateDocumentParts') continue;
         yield `,"${name}":[`;
         let first = true;
         for await (const doc of db().collection(name).stream() as AsyncIterable<unknown>) {

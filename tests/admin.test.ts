@@ -111,7 +111,7 @@ test('notifications are private to their recipient', async () => {
 test('owner export is complete, valid JSON and audited', async () => {
   const res = await owner.call('GET', '/settings/export');
   assert.equal(res.status, 200);
-  assert.deepEqual(Object.keys(res.body).sort(), ['exportedAt', ...COLLECTIONS].sort());
+  assert.deepEqual(Object.keys(res.body).sort(), ['exportedAt', ...COLLECTIONS.filter((name) => name !== 'candidateDocumentParts')].sort());
   assert.ok(res.body.employees.some((e: any) => e.fullName === 'Secret Person'));
   assert.ok((await owner.call('GET', '/audit-logs?entity=settings')).body.data.some((a: any) => a.action === 'export'));
 });

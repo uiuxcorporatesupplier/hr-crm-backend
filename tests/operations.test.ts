@@ -152,3 +152,56 @@ test('import: validation and atomic writes, filtering, pagination, archive, CSV 
   assert.equal((await owner.call('GET',`/operations/hr-report?from=${day(-30)}&to=${day()}`)).status,200);
   assert.ok((await db().collection('auditLogs').where('entity','==','jobs').get()).size>0);
 });
+test('candidate documents: private upload, exact download, checks and deletion',async()=>{
+  const {tokenFor}=await import('./helpers.js');
+  const jobId=await create('jobs',{title:'Driver',description:'Deliver goods'});
+  const candidate=await create('candidates',{title:'Doc Candidate',email:'docs@example.test',jobId});
+  const otherCandidate=await create('candidates',{title:'Other Candidate',email:'other-docs@example.test',jobId});
+  const root=`/operations/candidates/${candidate}/documents`;
+  const send=async(user:Session,type:string,name:string,contents:Buffer,url=root)=>{
+    const edge='----test-boundary';
+    const payload=Buffer.concat([Buffer.from(`--${edge}\r\nContent-Disposition: form-data; name="type"\r\n\r\n${type}\r\n--${edge}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: application/octet-stream\r\n\r\n`),contents,Buffer.from(`\r\n--${edge}--\r\n`)]);
+    const res=await app.inject({method:'POST',url:`/api/v1${url}`,payload,headers:{'content-type':`multipart/form-data; boundary=${edge}`,authorization:`Bearer ${tokenFor(user.uid)}`}});
+    return {status:res.statusCode,body:res.json()};
+  };
+  const pdf=(size:number)=>{const b=Buffer.alloc(size);for(let i=0;i<size;i++)b[i]=i*31%251;b.write('%PDF-1.7\n');return b;};
+  // Several parts, just under the limit.
+  const large=pdf(5*1024*1024-10);
+  const saved=await send(hr,'resume','..\\रिज्यूमे final.exe',large);
+  assert.equal(saved.status,200,JSON.stringify(saved.body));
+  const id=saved.body.data.id;
+  const list=await hr.call('GET',root);
+  assert.equal(list.body.data.length,1);
+  assert.equal(list.body.data[0].fileName,'रिज्यूमे final.pdf');
+  assert.equal(list.body.data[0].size,large.length);
+  const got=await app.inject({method:'GET',url:`/api/v1${root}/${id}`,headers:{authorization:`Bearer ${tokenFor(owner.uid)}`}});
+  assert.equal(got.statusCode,200);
+  assert.ok(got.rawPayload.equals(large));
+  assert.match(String(got.headers['content-disposition']),/^attachment;/);
+  assert.equal(got.headers['x-content-type-options'],'nosniff');
+
+  assert.equal((await send(hr,'resume','big.pdf',pdf(5*1024*1024+1))).status,413);
+  assert.equal((await send(hr,'resume','page.pdf',Buffer.from('<script>alert(1)</script>'))).status,400);
+  assert.equal((await send(hr,'resume','empty.pdf',Buffer.alloc(0))).status,400);
+  assert.equal((await send(hr,'unknown','a.pdf',pdf(100))).status,400);
+  assert.equal((await send(hr,'resume','a.pdf',pdf(100),'/operations/candidates/missing/documents')).status,404);
+  for(const user of [employee,exec]) {
+    assert.equal((await user.call('GET',root)).status,403);
+    assert.equal((await user.call('GET',`${root}/${id}`)).status,403);
+    assert.equal((await user.call('DELETE',`${root}/${id}`)).status,403);
+    assert.equal((await send(user,'resume','a.pdf',pdf(100))).status,403);
+  }
+  assert.equal((await app.inject({method:'GET',url:`/api/v1${root}/${id}`})).statusCode,401);
+  assert.equal((await hr.call('GET',`/operations/candidates/${otherCandidate}/documents/${id}`)).status,404);
+  assert.equal((await hr.call('DELETE',`/operations/candidates/${otherCandidate}/documents/${id}`)).status,404);
+
+  for(let i=1;i<15;i++) assert.equal((await send(hr,'other',`${i}.pdf`,pdf(50))).status,200);
+  assert.equal((await send(hr,'other','too-many.pdf',pdf(50))).status,409);
+  assert.equal((await hr.call('DELETE',`${root}/${id}`)).status,200);
+  assert.equal((await db().collection('candidateDocumentParts').where('documentId','==',id).get()).size,0);
+  assert.equal((await hr.call('GET',`${root}/${id}`)).status,404);
+  await owner.call('DELETE',`/operations/candidates/${candidate}`);
+  assert.equal((await send(hr,'other','archived.pdf',pdf(50))).status,409);
+  const log=await owner.call('GET','/audit-logs?entity=candidateDocuments&limit=100');
+  assert.ok(log.body.data.some((x:any)=>x.action==='delete'&&x.entityId===id));
+});
