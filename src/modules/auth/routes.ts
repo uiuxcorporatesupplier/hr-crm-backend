@@ -6,6 +6,7 @@ import { env } from '../../config/env.js';
 import { limitByIp } from '../../middleware/rateLimit.js';
 import { ApiError, unauthorized } from '../../utils/errors.js';
 import { normalizeRole } from '../../config/constants.js';
+import { audit, updatedMeta } from '../../utils/records.js';
 import { getSettings } from '../settings/service.js';
 import * as s from '../../utils/schema.js';
 import { settingsOutput } from '../settings/settings.js';
@@ -17,7 +18,8 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     body: s.body({ loginId: { type: 'string', minLength: 6, maxLength: 16, pattern: '^[A-Za-z]+-[0-9]{4,}$' }, password: { type: 'string', minLength: 8, maxLength: 128 } }, ['loginId', 'password']),
     response: s.ok(s.obj({ customToken: s.out.s })),
   } }, async (req, reply) => {
-    limitByIp(req.ip, reply, 20);
+    // Counted apart from other requests: an office shares one address, so normal use must not block sign-in.
+    limitByIp(req.ip, reply, 20, 'login');
     const { loginId, password } = req.body as { loginId: string; password: string };
     const matches = await db().collection('users').where('loginId', '==', loginId.trim().toUpperCase()).limit(2).get();
     if (matches.size !== 1) throw unauthorized('The login ID or password is incorrect.');
@@ -43,10 +45,10 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
 
   // Everything the app shell needs after sign-in, in one request.
   app.get('/me', {
-    config: { signedIn: true },
+    config: { signedIn: true, passwordSetup: true },
     schema: {
       response: s.ok(s.obj({
-        user: s.obj({ uid: s.out.s, email: s.out.s, displayName: s.out.s, loginId: s.out.ns, roles: s.out.strings, permissions: s.out.strings, employeeId: s.out.ns }) as never,
+        user: s.obj({ uid: s.out.s, email: s.out.s, displayName: s.out.s, loginId: s.out.ns, mustChangePassword: s.out.b, roles: s.out.strings, permissions: s.out.strings, employeeId: s.out.ns }) as never,
         settings: settingsOutput as never, logo: s.out.ns, departments: s.arr(option) as never, designations: s.arr(option) as never,
       })),
     },
@@ -56,5 +58,19 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     ]);
     const options = (snap: typeof departments) => snap.docs.map((d) => ({ id: d.id, name: d.data().name, archived: Boolean(d.data().archivedAt) }));
     return s.send({ user: { ...req.user, permissions: [...req.user.permissions] }, settings, logo: branding.data()?.logo ?? null, departments: options(departments), designations: options(designations) });
+  });
+
+  app.post('/complete-password-change', { config: { signedIn: true, passwordSetup: true }, schema: { body: s.body({}, []), response: s.ok(s.obj({ completed: s.out.b })) } }, async (req) => {
+    const account = await db().collection('users').doc(req.user.uid).get();
+    const data = account.data();
+    if (!data?.mustChangePassword) return s.send({ completed: true });
+    const requiredAt = data.passwordChangeRequiredAt?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
+    const passwordUpdatedAt = Date.parse((await auth().getUser(req.user.uid)).tokensValidAfterTime ?? '');
+    if (!Number.isFinite(passwordUpdatedAt) || passwordUpdatedAt <= requiredAt) throw new ApiError(409, 'PASSWORD_CHANGE_REQUIRED', 'Set a new password before continuing.');
+    const batch = db().batch();
+    batch.update(db().collection('users').doc(req.user.uid), { mustChangePassword: false, passwordChangeRequiredAt: FieldValue.delete(), ...updatedMeta(req.user) });
+    audit(batch, req.user, { action: 'password_change', entity: 'users', entityId: req.user.uid, summary: 'Completed first login password change' });
+    await batch.commit();
+    return s.send({ completed: true });
   });
 }

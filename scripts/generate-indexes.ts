@@ -15,7 +15,10 @@ export function buildIndexes() {
   };
   for (const spec of Object.values(LISTS) as ListSpec[]) {
     for (const sort of spec.sorts) {
-      for (const filter of [...(spec.archivable ? ['archived'] : []), ...spec.filters]) if (filter !== sort.split(':')[0]) add(spec.collection, [order(filter), order(sort)]);
+      for (const filter of [...(spec.archivable ? ['archived'] : []), ...spec.filters]) if (filter !== sort.split(':')[0]) {
+        const field: Field = spec.collection === 'users' && filter === 'role' ? { fieldPath: 'roles', arrayConfig: 'CONTAINS' } : order(filter);
+        add(spec.collection, [field, order(sort)]);
+      }
       if (spec.search) add(spec.collection, [{ fieldPath: 'searchTokens', arrayConfig: 'CONTAINS' }, order(sort)]);
     }
   }

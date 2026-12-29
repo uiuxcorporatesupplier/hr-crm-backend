@@ -1,4 +1,4 @@
-import { Timestamp, type DocumentData } from 'firebase-admin/firestore';
+import { Timestamp, type DocumentData, type Transaction } from 'firebase-admin/firestore';
 import { db } from '../../config/firebase.js';
 import type { CompanySettings } from '../../types/index.js';
 import { dateToTs, eachDay, minutesOfDay, parseTime, weekday } from '../../utils/dates.js';
@@ -54,10 +54,10 @@ export async function holidaysBetween(from: string, to: string): Promise<Map<str
   return new Map(snap.docs.map((d) => [d.id, d.data().name as string]));
 }
 
-export async function approvedLeaves(from: string, to: string, employeeId?: string): Promise<DocumentData[]> {
+export async function approvedLeaves(from: string, to: string, employeeId?: string, tx?: Transaction): Promise<DocumentData[]> {
   let q = db().collection('leaves').where('status', '==', 'approved').where('endDate', '>=', dateToTs(from));
   if (employeeId) q = q.where('employeeId', '==', employeeId);
-  return (await q.get()).docs.map(toRecord).filter((l) => l.startDate <= to);
+  return (await (tx ? tx.get(q) : q.get())).docs.map(toRecord).filter((l) => l.startDate <= to);
 }
 
 /** Loads everything resolveDay needs for a period, in a fixed number of queries. */

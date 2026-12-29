@@ -26,7 +26,7 @@ async function authenticate(header: string | undefined): Promise<CurrentUser> {
   // Preserve the existing limited sales-executive access profile while normalizing the visible role.
   if (limitedSales) permissions.add('crm.access');
   return {
-    uid: token.uid, email: data.email, displayName: data.displayName, loginId: data.loginId ?? null, roles, employeeId: data.employeeId ?? null,
+    uid: token.uid, email: data.email, displayName: data.displayName, loginId: data.loginId ?? null, mustChangePassword: Boolean(data.mustChangePassword), roles, employeeId: data.employeeId ?? null,
     permissions,
   };
 }
@@ -43,9 +43,10 @@ export function registerSecurity(app: FastifyInstance): void {
   app.addHook('onRequest', async (req, reply) => {
     limitByIp(req.ip, reply);
     if (req.is404) return;
-    const { public: isPublic, perm, export: isExport } = req.routeOptions.config;
+    const { public: isPublic, perm, export: isExport, passwordSetup } = req.routeOptions.config;
     if (isPublic) return;
     req.user = await authenticate(req.headers.authorization);
+    if (req.user.mustChangePassword && !passwordSetup) throw new ApiError(403, 'PASSWORD_CHANGE_REQUIRED', 'Change your temporary password before using the workspace.');
     await limitByUser(req.user.uid, reply, isExport ? 'export' : 'api');
     if (perm && ![perm].flat().some((p) => req.user.permissions.has(p))) throw forbidden();
   });

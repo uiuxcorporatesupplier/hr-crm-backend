@@ -12,6 +12,7 @@ import * as s from '../../utils/schema.js';
 
 const roles = { type: 'array', items: s.oneOf([...ROLES, ...LEGACY_ROLES]), minItems: 1, maxItems: 4, uniqueItems: true };
 const fields: s.Props = { displayName: s.text(120), roles, employeeId: s.optId, active: s.bool };
+const createFields: s.Props = { ...fields, temporaryPassword: { type: 'string', minLength: 8, maxLength: 128, pattern: '\\S' } };
 const item = s.obj({ ...s.META, displayName: s.out.s, loginId: s.out.ns, roles: s.out.strings, employeeId: s.out.ns, employeeName: s.out.ns, departmentId: s.out.ns, departmentName: s.out.ns, teamMemberCount: s.out.n, lastLoginAt: s.out.ns, active: s.out.b, email: s.out.s });
 const col = () => db().collection('users');
 const canonicalRoles = (roles: string[]): Role[] => [...new Set(roles.map(normalizeRole).filter((r): r is Role => r !== null))];
@@ -63,31 +64,32 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // The account gets a random password nobody sees; the person sets their own through the reset email.
-  app.post('/', { config: { perm: 'users.manage' }, schema: { body: s.body({ ...fields, email: s.email }, ['displayName', 'email', 'roles']), response: s.okId } }, async (req) => {
-    const input = req.body as { displayName: string; email: string; roles: string[]; employeeId?: string | null; active?: boolean };
+  app.post('/', { config: { perm: 'users.manage' }, schema: { body: s.body({ ...createFields, email: s.email }, ['displayName', 'email', 'roles']), response: s.ok(s.obj({ id: s.out.s, loginId: s.out.s, temporaryPassword: s.out.s })) } }, async (req) => {
+    const input = req.body as { displayName: string; email: string; roles: string[]; employeeId?: string | null; active?: boolean; temporaryPassword?: string };
     const b = { ...input, roles: canonicalRoles(input.roles) };
     if (!b.roles.length) throw badRequest('Choose one supported account role.');
     const email = b.email.trim().toLowerCase();
     if (b.roles.length > 1) throw badRequest('Assign one account role.');
     const loginId = await allocateLoginId(b.roles[0]!);
+    const temporaryPassword = input.temporaryPassword ?? randomBytes(24).toString('base64url');
     const employeeName = b.employeeId ? await assertEmployeeFree(b.employeeId) : null;
     let uid: string;
     try {
-      uid = (await auth().createUser({ email, displayName: b.displayName.trim(), password: randomBytes(32).toString('base64url'), disabled: b.active === false })).uid;
+      uid = (await auth().createUser({ email, displayName: b.displayName.trim(), password: temporaryPassword, disabled: b.active === false })).uid;
     } catch (error) {
       if ((error as { code?: string }).code === 'auth/email-already-exists') throw conflict('A login with this email address already exists.');
       throw error;
     }
     try {
       const batch = db().batch();
-      batch.create(col().doc(uid), { email, displayName: b.displayName.trim(), searchTokens: searchTokens(b.displayName, email, loginId), loginId, roles: b.roles, legacyLimitedCrm: input.roles.includes('sales_exec') && !input.roles.some((r) => ['owner', 'sales_manager'].includes(r)), employeeId: b.employeeId ?? null, employeeName, active: b.active ?? true, sessionsValidAfter: null, ...createdMeta(req.user) });
+      batch.create(col().doc(uid), { email, displayName: b.displayName.trim(), searchTokens: searchTokens(b.displayName, email, loginId), loginId, roles: b.roles, mustChangePassword: true, passwordChangeRequiredAt: FieldValue.serverTimestamp(), legacyLimitedCrm: input.roles.includes('sales_exec') && !input.roles.some((r) => ['owner', 'sales_manager'].includes(r)), employeeId: b.employeeId ?? null, employeeName, active: b.active ?? true, sessionsValidAfter: null, ...createdMeta(req.user) });
       audit(batch, req.user, { action: 'create', entity: 'users', entityId: uid, summary: `Created user ${email} with roles ${b.roles.join(', ')}` });
       await batch.commit();
     } catch (error) {
       await auth().deleteUser(uid).catch(() => undefined); // Do not leave a login without a company account.
       throw error;
     }
-    return s.send({ id: uid });
+    return s.send({ id: uid, loginId, temporaryPassword });
   });
 
   app.patch('/:id', { config: { perm: 'users.manage' }, schema: { params: s.idParams, body: s.patch(fields), response: s.okId } }, async (req) => {

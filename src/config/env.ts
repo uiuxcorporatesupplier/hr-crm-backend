@@ -3,7 +3,8 @@ const read = (name: string): string | undefined => process.env[name]?.trim() || 
 export const env = {
   isProduction: read('NODE_ENV') === 'production',
   port: Number(read('PORT') ?? 4000),
-  host: read('HOST') ?? '127.0.0.1',
+  // Render sets RENDER=true and can only reach a server that listens on every address, so a copied local HOST is ignored there.
+  host: read('RENDER') === 'true' ? '0.0.0.0' : read('HOST') ?? '127.0.0.1',
   corsOrigins: (read('CORS_ORIGINS') ?? 'http://localhost:3000').split(',').map((o) => o.trim()).filter(Boolean),
   trustProxy: read('TRUST_PROXY') === 'true',
   firebase: {

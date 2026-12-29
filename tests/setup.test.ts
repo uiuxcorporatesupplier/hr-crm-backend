@@ -11,7 +11,7 @@ test('owner setup creates one owner, a company profile and a one-time link', asy
   await assert.rejects(setupOwner({ ...input, timezone: 'Mars/Base' }), /timezone/);
   const { link, uid } = await setupOwner(input);
   assert.match(link, /oobCode/);
-  assert.deepEqual((await db().collection('users').doc(uid).get()).data()!.roles, ['owner']);
+  assert.deepEqual((await db().collection('users').doc(uid).get()).data()!.roles, ['ADMIN']);
   await assert.rejects(setupOwner({ ...input, email: 'second@example.test' }), /already exists/);
 });
 

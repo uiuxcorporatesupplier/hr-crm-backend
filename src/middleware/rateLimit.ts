@@ -19,8 +19,8 @@ function reject(reply: FastifyReply): never {
 }
 
 /** Runs before token verification, so it is in-process: an unauthenticated flood must not spend Redis or Firebase quota. */
-export function limitByIp(ip: string, reply: FastifyReply, max = 600): void {
-  if (countLocally(`ip:${ip}`) > max) reject(reply);
+export function limitByIp(ip: string, reply: FastifyReply, max = 600, bucket = 'api'): void {
+  if (countLocally(`ip:${bucket}:${ip}`) > max) reject(reply);
 }
 
 /** Shared across instances through Redis. If Redis is down the limit is still enforced in-process, never skipped. */

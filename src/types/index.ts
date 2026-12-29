@@ -5,6 +5,7 @@ export interface CurrentUser {
   email: string;
   displayName: string;
   loginId: string | null;
+  mustChangePassword: boolean;
   roles: Role[];
   permissions: ReadonlySet<Permission>;
   employeeId: string | null;
@@ -37,5 +38,7 @@ declare module 'fastify' {
     perm?: Permission | Permission[];
     /** Applies the stricter export rate limit. */
     export?: boolean;
+    /** Used only by the first-login password setup endpoints. */
+    passwordSetup?: boolean;
   }
 }
