@@ -125,10 +125,10 @@ export async function attendanceRoutes(app: FastifyInstance): Promise<void> {
 
   app.get('/monthly-summary', {
     config: { perm: 'attendance.manage' },
-    schema: { querystring: s.query({ month: s.month }, ['month']), response: s.ok(s.arr(s.obj({ employeeId: s.out.s, employeeName: s.out.s, employeeCode: s.out.s, departmentId: s.out.ns, ...summaryProps }))) },
+    schema: { querystring: s.query({ month: s.month }, ['month']), response: s.ok(s.arr(s.obj({ employeeId: s.out.s, employeeName: s.out.s, employeeCode: s.out.s, departmentId: s.out.ns, days: s.arr(s.obj(dayProps)), ...summaryProps }))) },
   }, async (req) => {
     const { rows } = await monthReport((req.query as { month: string }).month);
-    return s.send(rows.map(({ employee: e, days }) => ({ employeeId: e.id, employeeName: e.fullName, employeeCode: e.employeeCode, departmentId: e.departmentId, ...summarize(days) })));
+    return s.send(rows.map(({ employee: e, days }) => ({ employeeId: e.id, employeeName: e.fullName, employeeCode: e.employeeCode, departmentId: e.departmentId, days, ...summarize(days) })));
   });
 
   app.get('/export', { config: { perm: 'attendance.manage', export: true }, schema: { querystring: s.query({ month: s.month }, ['month']) } }, async (req, reply) => {
