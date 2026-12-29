@@ -6,7 +6,7 @@ export const MAX_ROWS = 2000;
 export const statuses = ATTENDANCE_STATUS;
 const statusMap: Record<string, typeof statuses[number]> = {
   p: 'present', present: 'present', presentday: 'present', a: 'absent', absent: 'absent', l: 'leave', leave: 'leave', hd: 'half_day', halfday: 'half_day',
-  h: 'holiday', holiday: 'holiday', wo: 'day_off', weeklyoff: 'day_off', dayoff: 'day_off',
+  h: 'holiday', holiday: 'holiday', wo: 'day_off', woi: 'day_off', 'wo-i': 'day_off', weeklyoff: 'day_off', dayoff: 'day_off',
 };
 
 export interface RawRow {
