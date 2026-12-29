@@ -98,6 +98,7 @@ export async function extractSheet(buffer: Buffer, mime: string, month: string |
   try {
     return await Promise.race([extract(),deadline]);
   } catch (error) {
+    console.error('Attendance extraction failure', error);
     if (error instanceof ApiError) throw error;
     throw badRequest('The document could not be read. Try a clear scan or the CSV template.');
   } finally {
