@@ -4,6 +4,7 @@ import { PDFParse } from 'pdf-parse';
 import { createWorker, PSM } from 'tesseract.js';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { imageSize } from 'image-size';
+import { punchGrid } from './punch-grid.js';
 import { ApiError, badRequest } from '../../utils/errors.js';
 import { csvRows, MAX_ROWS, pageRows, punchReportRows, type RawRow } from './attendance-sheet.js';
 
@@ -75,7 +76,9 @@ export async function extractSheet(buffer: Buffer, mime: string, month: string |
       if (punchReport) {
         // Never turn missing punches into a shifted sequence of dates. The
         // text-only parser cannot recover the original cell boundaries.
-        throw badRequest('This monthly punch PDF needs cell-preserving extraction. Import is paused to prevent attendance being saved against the wrong dates.');
+        const grid = await punchGrid(buffer,page.num,month);
+        rows.push(...grid.map(r=>({...r,rowNumber:rows.length+r.rowNumber})));
+        continue;
       }
       let parsed = pageRows(page.text,month);
       if (!punchReport && !parsed.some(r=>r.date)) parsed = punchReportRows(page.text,month);
