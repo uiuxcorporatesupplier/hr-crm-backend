@@ -72,7 +72,12 @@ export async function extractSheet(buffer: Buffer, mime: string, month: string |
       // Punch-machine PDFs have a visual grid but a line-oriented text layer.
       // Always use the dedicated parser for this report signature; the generic
       // parser otherwise creates one invalid row per clock token.
-      let parsed = punchReport ? punchReportRows(page.text,month) : pageRows(page.text,month);
+      if (punchReport) {
+        // Never turn missing punches into a shifted sequence of dates. The
+        // text-only parser cannot recover the original cell boundaries.
+        throw badRequest('This monthly punch PDF needs cell-preserving extraction. Import is paused to prevent attendance being saved against the wrong dates.');
+      }
+      let parsed = pageRows(page.text,month);
       if (!punchReport && !parsed.some(r=>r.date)) parsed = punchReportRows(page.text,month);
       if (!parsed.some(r=>r.date)) {
         const size = info.pages.find(p=>p.pageNumber===page.num);
