@@ -67,8 +67,13 @@ export async function extractSheet(buffer: Buffer, mime: string, month: string |
     if (pages.length !== total) throw badRequest('Could not read every PDF page. Split the file and retry.');
     for (const page of pages) {
       if (stopped) throw badRequest('Extraction timed out.');
-      let parsed = pageRows(page.text,month);
-      if (!parsed.some(r=>r.date)) parsed = punchReportRows(page.text,month);
+      const punchReport = /Monthly Attendance Report with \(In\\Out\) Time/i.test(page.text)
+        && /Emp Code\s+Emp Name/i.test(page.text);
+      // Punch-machine PDFs have a visual grid but a line-oriented text layer.
+      // Always use the dedicated parser for this report signature; the generic
+      // parser otherwise creates one invalid row per clock token.
+      let parsed = punchReport ? punchReportRows(page.text,month) : pageRows(page.text,month);
+      if (!punchReport && !parsed.some(r=>r.date)) parsed = punchReportRows(page.text,month);
       if (!parsed.some(r=>r.date)) {
         const size = info.pages.find(p=>p.pageNumber===page.num);
         if (!size || size.width*size.height*4 > MAX_PIXELS) throw badRequest('PDF page resolution is too large.');
