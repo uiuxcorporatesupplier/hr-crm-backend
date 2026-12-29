@@ -5,7 +5,7 @@ import { createWorker, PSM } from 'tesseract.js';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { imageSize } from 'image-size';
 import { ApiError, badRequest } from '../../utils/errors.js';
-import { csvRows, MAX_ROWS, pageRows, type RawRow } from './attendance-sheet.js';
+import { csvRows, MAX_ROWS, pageRows, punchReportRows, type RawRow } from './attendance-sheet.js';
 
 const MAX_PIXELS = 40_000_000;
 const csvTypes = new Set(['text/csv', 'application/csv', 'application/vnd.ms-excel', 'text/plain']);
@@ -68,6 +68,7 @@ export async function extractSheet(buffer: Buffer, mime: string, month: string |
     for (const page of pages) {
       if (stopped) throw badRequest('Extraction timed out.');
       let parsed = pageRows(page.text,month);
+      if (!parsed.some(r=>r.date)) parsed = punchReportRows(page.text,month);
       if (!parsed.some(r=>r.date)) {
         const size = info.pages.find(p=>p.pageNumber===page.num);
         if (!size || size.width*size.height*4 > MAX_PIXELS) throw badRequest('PDF page resolution is too large.');

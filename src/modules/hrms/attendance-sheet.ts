@@ -6,7 +6,7 @@ export const MAX_ROWS = 2000;
 export const statuses = ATTENDANCE_STATUS;
 const statusMap: Record<string, typeof statuses[number]> = {
   p: 'present', present: 'present', presentday: 'present', a: 'absent', absent: 'absent', l: 'leave', leave: 'leave', hd: 'half_day', halfday: 'half_day',
-  h: 'holiday', holiday: 'holiday', wo: 'day_off', woi: 'day_off', 'wo-i': 'day_off', weeklyoff: 'day_off', dayoff: 'day_off',
+  h: 'holiday', holiday: 'holiday', wo: 'day_off', woi: 'day_off', 'wo-i': 'day_off', weeklyoff: 'day_off', dayoff: 'day_off', na: 'absent',
 };
 
 export interface RawRow {
@@ -175,6 +175,46 @@ export function pageRows(input:string, month?:string): RawRow[] {
     rows.push({ rowNumber:index+1,employeeId:id,employeeName:name || undefined,employeeEmail:email,
       date:tokens[pos],status:status ?? undefined,checkIn:clocks[0],checkOut:clocks[1],
       problems:clocks.length>2?['Review the extra times in this row.']:[] });
+  }
+  return rows;
+}
+
+/** Secureye/ONtime monthly punch report: one employee block followed by 30
+ * day cells, where a cell is either a status token or one/two clock tokens. */
+export function punchReportRows(input: string, month?: string): RawRow[] {
+  if (!month) throw badRequest('Choose the attendance month for numbered day columns.');
+  const lines = input.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  const starts = lines.map((line, i) => /^(\d+)\s+[A-Za-z]/.test(line) ? i : -1).filter(i => i >= 0);
+  if (!starts.length) return [];
+  const rows: RawRow[] = [];
+  const clock = /^\d{1,2}:\d{2}$/;
+  const marker = /^(?:A|NA|WO-I|WO)$/i;
+  for (let n = 0; n < starts.length; n++) {
+    const block = lines.slice(starts[n], starts[n + 1] ?? lines.length).join(' ');
+    const head = /^(\d+)\s+/.exec(block);
+    if (!head) continue;
+    const employeeId = head[1]!;
+    const rest = block.slice(head[0].length);
+    const firstData = rest.search(/(?:\d{1,2}:\d{2}|\b(?:A|NA|WO-I|WO)\b)/i);
+    if (firstData < 0) continue;
+    const employeeName = rest.slice(0, firstData).trim();
+    const tokens = rest.slice(firstData).split(/\s+/).filter(Boolean);
+    let pos = 0;
+    for (let day = 1; day <= 31 && pos < tokens.length; day++) {
+      const first = tokens[pos++];
+      if (!first) break;
+      let status: string | undefined;
+      let checkIn: string | undefined;
+      let checkOut: string | undefined;
+      if (marker.test(first)) status = first;
+      else if (clock.test(first)) {
+        checkIn = first;
+        if (clock.test(tokens[pos] ?? '')) checkOut = tokens[pos++];
+        status = 'present';
+      } else continue;
+      rows.push({ rowNumber: rows.length + 1, employeeId, employeeName,
+        date: dateValue(String(day), month) ?? undefined, checkIn, checkOut, status });
+    }
   }
   return rows;
 }
